@@ -279,7 +279,8 @@ impl RespServer {
                 f.read_to_end(&mut buffer).unwrap();
                 println!("{buffer:?}");
                 let mut rdb_parser = RdbParser::new(&buffer).unwrap();
-                println!("{:?}",rdb_parser.storage_map);
+                rdb_parser.process_rdb().expect("Must be a valid rdb file");
+                println!("{:?}", rdb_parser.storage_map);
                 self.storage = Arc::new(Mutex::new(
                     mem::take(&mut rdb_parser.storage_map).remove(&0).unwrap(),
                 ));

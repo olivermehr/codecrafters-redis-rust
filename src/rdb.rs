@@ -46,7 +46,7 @@ impl<'a> RdbParser<'a> {
             expiries: Vec::new(),
         })
     }
-    fn process_rdb(&mut self) -> Result<(), RdbError> {
+    pub fn process_rdb(&mut self) -> Result<(), RdbError> {
         self.check_magic_bytes()?;
         self.get_rdb_version()?;
 
