@@ -277,6 +277,7 @@ impl RespServer {
             if let Ok(mut f) = file {
                 let mut buffer = Vec::new();
                 f.read_to_end(&mut buffer).unwrap();
+                println!("{buffer:?}");
                 let mut rdb_parser = RdbParser::new(&buffer).unwrap();
                 println!("{:?}",rdb_parser.storage_map);
                 self.storage = Arc::new(Mutex::new(
