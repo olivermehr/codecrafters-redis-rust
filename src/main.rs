@@ -278,6 +278,7 @@ impl RespServer {
                 let mut buffer = Vec::new();
                 f.read_to_end(&mut buffer).unwrap();
                 let mut rdb_parser = RdbParser::new(&buffer).unwrap();
+                println!("{:?}",rdb_parser.storage_map);
                 self.storage = Arc::new(Mutex::new(
                     mem::take(&mut rdb_parser.storage_map).remove(&0).unwrap(),
                 ));
