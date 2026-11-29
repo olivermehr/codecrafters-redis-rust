@@ -15,6 +15,12 @@ pub enum RdbError {
 }
 
 #[derive(Debug)]
+enum RedisString {
+    LengthPrefix(usize),
+    Integer(usize),
+}
+
+#[derive(Debug)]
 pub struct RdbParser<'a> {
     bytes: &'a [u8],
     pos: usize,
@@ -64,12 +70,12 @@ impl<'a> RdbParser<'a> {
     }
 
     fn get_db_info(&mut self) -> Result<(), RdbError> {
-        let db_number = self.get_length()?;
+        let db_number = enum_to_length(self.get_length()?);
         if *self.current_byte == 0xFB {
             self.advance(1);
             // can ignore table sizes right now. these are used to preallocate space to avoid reallocating and rehashing
-            let hash_table_size = self.get_length()?;
-            let expiry_hash_table_size = self.get_length()?;
+            let hash_table_size = enum_to_length(self.get_length()?);
+            let expiry_hash_table_size = enum_to_length(self.get_length()?);
             for _ in 0..hash_table_size {
                 self.get_kv_pair(db_number)?;
             }
@@ -103,13 +109,9 @@ impl<'a> RdbParser<'a> {
         if *value_type == 0 {
             self.advance(1);
             let key_length = self.get_length()?;
-            let key = String::from_utf8(self.bytes[self.pos..self.pos + key_length].to_vec())
-                .map_err(|e| RdbError::InvalidLengthEncoding)?;
-            self.advance(key_length);
+            let key = self.get_string_from_enum(key_length)?;
             let value_length = self.get_length()?;
-            let value = String::from_utf8(self.bytes[self.pos..self.pos + value_length].to_vec())
-                .map_err(|e| RdbError::InvalidValueEncoding)?;
-            self.advance(value_length);
+            let value = self.get_string_from_enum(value_length)?;
             if let Some(expiry) = expiry_in_millis {
                 if (expiry as i64) > Utc::now().timestamp_millis() {
                     self.expiries.push(ExpiryKeys {
@@ -132,13 +134,9 @@ impl<'a> RdbParser<'a> {
 
     fn get_auxiliary_data(&mut self) -> Result<(), RdbError> {
         let key_length = self.get_length()?;
-        let key = String::from_utf8(self.bytes[self.pos..self.pos + key_length].to_vec()).unwrap();
-        self.advance(key_length);
+        let key = self.get_string_from_enum(key_length)?;
         let value_length = self.get_length()?;
-        println!("{}",value_length);
-        let value =
-            String::from_utf8(self.bytes[self.pos..self.pos + value_length].to_vec()).unwrap();
-        self.advance(value_length);
+        let value = self.get_string_from_enum(value_length)?;
         self.auxiliary_data.insert(key, value);
         Ok(())
     }
@@ -152,47 +150,48 @@ impl<'a> RdbParser<'a> {
         Ok(())
     }
 
-    fn get_length(&mut self) -> Result<usize, RdbError> {
+    fn get_length(&mut self) -> Result<RedisString, RdbError> {
         let two_msb = *self.current_byte & 192;
         if two_msb == 0 {
             let length = (*self.current_byte & 63) as usize;
+            println!("{}", length);
             self.advance(1);
-            Ok(length)
+            Ok(RedisString::LengthPrefix(length))
         } else if two_msb == 1 {
             let upper_length: usize = ((*self.current_byte & 63) as usize) << 8;
             self.advance(1);
             let lower_length = *self.current_byte as usize;
             let length = upper_length + lower_length;
             self.advance(1);
-            Ok(length)
+            Ok(RedisString::LengthPrefix(length))
         } else if two_msb == 2 {
             self.advance(1);
             let length = u32::from_be_bytes(convert_slice_to_fixed_array(
                 &self.bytes[self.pos..self.pos + 4],
-            )?);
+            )?) as usize;
             self.advance(4);
-            Ok(length as usize)
+            Ok(RedisString::LengthPrefix(length))
         } else {
             let encoding_type = (*self.current_byte & 63) as usize;
             self.advance(1);
             if encoding_type == 0 {
-                let length = u8::from_ne_bytes(convert_slice_to_fixed_array(
+                let u8 = u8::from_le_bytes(convert_slice_to_fixed_array(
                     &self.bytes[self.pos..self.pos + 1],
                 )?) as usize;
                 self.advance(1);
-                Ok(length)
+                Ok(RedisString::Integer(u8))
             } else if encoding_type == 1 {
-                let length = u16::from_le_bytes(convert_slice_to_fixed_array(
+                let u16 = u16::from_le_bytes(convert_slice_to_fixed_array(
                     &self.bytes[self.pos..self.pos + 2],
                 )?) as usize;
                 self.advance(2);
-                Ok(length)
+                Ok(RedisString::Integer(u16))
             } else if encoding_type == 2 {
-                let length = u32::from_le_bytes(convert_slice_to_fixed_array(
+                let u32 = u32::from_le_bytes(convert_slice_to_fixed_array(
                     &self.bytes[self.pos..self.pos + 4],
                 )?) as usize;
                 self.advance(4);
-                Ok(length)
+                Ok(RedisString::Integer(u32))
             } else {
                 panic!("unsupported encoding type")
             }
@@ -211,6 +210,17 @@ impl<'a> RdbParser<'a> {
         self.pos += offset as usize;
         self.current_byte = &self.bytes[self.pos]
     }
+    fn get_string_from_enum(&mut self, val: RedisString) -> Result<String, RdbError> {
+        match val {
+            RedisString::LengthPrefix(n) => {
+                let str = String::from_utf8(self.bytes[self.pos..self.pos + n].to_vec())
+                    .map_err(|e| RdbError::InvalidLengthEncoding);
+                self.advance(n);
+                str
+            }
+            RedisString::Integer(n) => Ok(n.to_string()),
+        }
+    }
 }
 
 fn convert_slice_to_fixed_array<const N: usize>(slice: &[u8]) -> Result<[u8; N], RdbError> {
@@ -219,9 +229,42 @@ fn convert_slice_to_fixed_array<const N: usize>(slice: &[u8]) -> Result<[u8; N],
         .map_err(|e| RdbError::InvalidLengthEncoding)
 }
 
+fn enum_to_length(val: RedisString) -> usize {
+    if let RedisString::LengthPrefix(n) = val {
+        return n;
+    }
+    panic!("expected length prefix")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_parse_rdb_with_auxiliary_data() {
+        let rdb: &[u8] = b"REDIS0011\
+                    \xFA\x09redis-ver\x057.2.0\
+                    \xFA\x0Aredis-bits\xC0\x40\
+                    \xFF\
+                    \x00\x00\x00\x00\x00\x00\x00\x00";
+        // redis-ver is a string; redis-bits is the 8-bit integer 64.
+        let mut parser = RdbParser::new(rdb).expect("RDB parser should initialize");
+
+        parser.process_rdb().expect("RDB file should parse");
+
+        assert_eq!(parser.rdb_version, 11);
+        assert_eq!(parser.auxiliary_data.len(), 2);
+        assert_eq!(
+            parser.auxiliary_data.get("redis-ver").map(String::as_str),
+            Some("7.2.0")
+        );
+        assert_eq!(
+            parser.auxiliary_data.get("redis-bits").map(String::as_str),
+            Some("64")
+        );
+        assert!(parser.storage_map.is_empty());
+        assert!(parser.expiries.is_empty());
+    }
 
     #[test]
     fn test_parse_rdb_with_one_database_and_one_key_value_pair() {
