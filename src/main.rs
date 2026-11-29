@@ -547,6 +547,7 @@ async fn main() {
             .unwrap()
             .insert("dbfilename".to_string(), dbfilename);
     }
+    server.import_rdb_file_from_config().await;
 
     if let ServerRole::Slave {
         master_host,
