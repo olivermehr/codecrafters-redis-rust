@@ -576,7 +576,16 @@ async fn main() {
 
     let mut server = RespServer::new(role);
     server.setup_config(cli);
-    server.import_rdb_file_from_config().await;
+    if !server
+        .config
+        .lock()
+        .unwrap()
+        .get("dbfilename")
+        .unwrap()
+        .is_empty()
+    {
+        server.import_rdb_file_from_config().await;
+    }
 
     if let ServerRole::Slave {
         master_host,
