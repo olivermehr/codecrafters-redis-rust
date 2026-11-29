@@ -138,7 +138,7 @@ impl<'a> RdbParser<'a> {
         let value =
             String::from_utf8(self.bytes[self.pos..self.pos + value_length].to_vec()).unwrap();
         self.advance(value_length);
-        self.auxiliary_data.insert(key, value).unwrap();
+        self.auxiliary_data.insert(key, value);
         Ok(())
     }
     fn get_rdb_version(&mut self) -> Result<(), RdbError> {
