@@ -277,7 +277,6 @@ impl RespServer {
             if let Ok(mut f) = file {
                 let mut buffer = Vec::new();
                 f.read_to_end(&mut buffer).unwrap();
-                println!("{buffer:?}");
                 let mut rdb_parser = RdbParser::new(&buffer).unwrap();
                 rdb_parser.process_rdb().expect("Must be a valid rdb file");
                 println!("{:?}", rdb_parser.storage_map);

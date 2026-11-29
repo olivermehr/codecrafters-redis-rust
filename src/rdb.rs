@@ -135,6 +135,7 @@ impl<'a> RdbParser<'a> {
         let key = String::from_utf8(self.bytes[self.pos..self.pos + key_length].to_vec()).unwrap();
         self.advance(key_length);
         let value_length = self.get_length()?;
+        println!("{}",value_length);
         let value =
             String::from_utf8(self.bytes[self.pos..self.pos + value_length].to_vec()).unwrap();
         self.advance(value_length);
