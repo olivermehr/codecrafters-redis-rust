@@ -47,7 +47,6 @@ impl RespServer {
                     connected_slaves.load(std::sync::atomic::Ordering::Relaxed) as isize,
                 )));
             }
-            println!("wait command current offset {}", current_offset);
             self.replicate_command(response_string).await;
 
             let mut replicas_acked = 0;
@@ -83,10 +82,6 @@ fn check_replica_offset(
 ) -> usize {
     let mut count = 0;
     replicas.lock().unwrap().values().for_each(|r| {
-        println!(
-            "offset of replica {}",
-            r.last_offset.load(std::sync::atomic::Ordering::Relaxed)
-        );
         if r.last_offset.load(std::sync::atomic::Ordering::Relaxed) >= target_offset {
             count += 1;
         }
