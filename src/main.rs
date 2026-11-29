@@ -254,7 +254,7 @@ impl RespServer {
 
     fn setup_config(&mut self, cli_args: CommandLine) {
         let map = HashMap::from([
-            ("dir", cli_args.dir.unwrap_or("./".to_string())),
+            ("dir", cli_args.dir.unwrap_or("/app".to_string())),
             ("dbfilename", cli_args.dbfilename.unwrap_or_default()),
             (
                 "appendonly",
