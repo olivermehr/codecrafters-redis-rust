@@ -296,10 +296,22 @@ impl RespServer {
         None
     }
 
+    async fn create_aof_directory(&mut self) {
+        let config = self.config.lock().unwrap();
+        if config.get("appendonly").unwrap() == "yes" {
+            let dir = config.get("dir").unwrap();
+            let appenddirname = config.get("appenddirname").unwrap();
+            tokio::fs::create_dir_all(format!("{}/{}", dir, appenddirname)).await;
+        }
+    }
+
     async fn import_rdb_file_from_config(&mut self) {
         let config = self.config.lock().unwrap();
         let dir = config.get("dir").cloned();
         let file_name = config.get("dbfilename").cloned();
+        if file_name.as_ref().unwrap().is_empty() {
+            return;
+        }
         drop(config);
         if let Some(dir) = dir
             && let Some(file_name) = file_name
@@ -576,16 +588,8 @@ async fn main() {
 
     let mut server = RespServer::new(role);
     server.setup_config(cli);
-    if !server
-        .config
-        .lock()
-        .unwrap()
-        .get("dbfilename")
-        .unwrap()
-        .is_empty()
-    {
-        server.import_rdb_file_from_config().await;
-    }
+    server.import_rdb_file_from_config().await;
+    server.create_aof_directory().await;
 
     if let ServerRole::Slave {
         master_host,
