@@ -279,7 +279,6 @@ impl RespServer {
                 f.read_to_end(&mut buffer).unwrap();
                 let mut rdb_parser = RdbParser::new(&buffer).unwrap();
                 rdb_parser.process_rdb().expect("Must be a valid rdb file");
-                println!("{:?}", rdb_parser.storage_map);
                 self.storage = Arc::new(Mutex::new(
                     mem::take(&mut rdb_parser.storage_map).remove(&0).unwrap(),
                 ));
@@ -375,9 +374,7 @@ impl RespServer {
         }
 
         let mut cmd_fn_args: CommandFnArgs = command.into();
-        println!("{cmd_fn_args:?}");
         let fn_name = get_bulk_string_arg(cmd_fn_args.args.next())?.to_lowercase();
-        println!("fn name {}", fn_name);
         let command_fn = commands::COMMANDS
             .get(fn_name.as_str())
             .expect("unsupported fn name");
@@ -599,7 +596,6 @@ async fn main() {
                     let tree =
                         cloned_server.process_incoming_tcp_stream(&mut buf, &mut read_index, bytes);
                     for cmd_req in tree {
-                        println!("received over the replica connection {:?}", cmd_req);
                         if let Some(ReplicaState::Ready) = cloned_server.get_replica_state() {
                             let cmd_len = cmd_req.command_string.len();
                             let res = cloned_server.visit(cmd_req).await.unwrap();

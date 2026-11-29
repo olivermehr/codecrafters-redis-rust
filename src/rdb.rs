@@ -154,7 +154,6 @@ impl<'a> RdbParser<'a> {
         let two_msb = *self.current_byte & 192;
         if two_msb == 0 {
             let length = (*self.current_byte & 63) as usize;
-            println!("{}", length);
             self.advance(1);
             Ok(RedisString::LengthPrefix(length))
         } else if two_msb == 1 {
