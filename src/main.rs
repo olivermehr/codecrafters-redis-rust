@@ -598,6 +598,7 @@ async fn main() {
                     for cmd_req in tree {
                         if let Some(ReplicaState::Ready) = cloned_server.get_replica_state() {
                             let cmd_len = cmd_req.command_string.len();
+                            println!("cmd len {}",cmd_len);
                             println!(
                                 "offset prior to replication event: {}",
                                 offset.load(atomic::Ordering::Relaxed)
