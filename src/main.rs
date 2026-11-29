@@ -598,9 +598,17 @@ async fn main() {
                     for cmd_req in tree {
                         if let Some(ReplicaState::Ready) = cloned_server.get_replica_state() {
                             let cmd_len = cmd_req.command_string.len();
+                            println!(
+                                "offset prior to replication event: {}",
+                                offset.load(atomic::Ordering::Relaxed)
+                            );
                             let res = cloned_server.visit(cmd_req).await.unwrap();
                             // ADD incoming bytes to replica offset after command is processed so responding to get ack doesnt include the offset for the statement itself
                             offset.fetch_add(cmd_len, atomic::Ordering::Relaxed);
+                            println!(
+                                "offset after to replication event: {}",
+                                offset.load(atomic::Ordering::Relaxed)
+                            );
                             if let CommandResponse::ReplicaResponse(inner) = res {
                                 send_command_responses(&mut stream_write, *inner).await;
                             }
