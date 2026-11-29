@@ -11,8 +11,10 @@ use std::{
     borrow::Cow,
     collections::{HashMap, HashSet, VecDeque, btree_map::Entry},
     fmt::Display,
-    fs::read,
+    fs::{File, read},
     hash::Hash,
+    io::Read,
+    mem,
     net::TcpStream,
     ops::Add,
     sync::{
@@ -36,6 +38,7 @@ use tokio::{
 use crate::{
     ServerRole::Master,
     commands::CommandFnArgs,
+    rdb::RdbParser,
     resp::{
         error::RespError,
         parser::{
@@ -45,6 +48,7 @@ use crate::{
     },
 };
 mod commands;
+mod rdb;
 mod resp;
 
 #[derive(Debug, Clone)]
@@ -154,14 +158,14 @@ impl Storage {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 struct StreamEntries {
     id: String,
     stream_key: String,
     data: Vec<(String, String)>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 enum StorageType {
     String(String),
     List(VecDeque<StorageType>),
@@ -259,6 +263,36 @@ impl RespServer {
             return Some(*state.lock().unwrap());
         }
         None
+    }
+
+    async fn import_rdb_file_from_config(&mut self) {
+        let config = self.config.lock().unwrap();
+        let dir = config.get("dir").cloned();
+        let file_name = config.get("dbfilename").cloned();
+        drop(config);
+        if let Some(dir) = dir
+            && let Some(file_name) = file_name
+        {
+            let file = File::open(format!("{}/{}", dir, file_name));
+            if let Ok(mut f) = file {
+                let mut buffer = Vec::new();
+                f.read_to_end(&mut buffer).unwrap();
+                let mut rdb_parser = RdbParser::new(&buffer).unwrap();
+                self.storage = Arc::new(Mutex::new(
+                    mem::take(&mut rdb_parser.storage_map).remove(&0).unwrap(),
+                ));
+                for e in rdb_parser.expiries {
+                    let now = chrono::Utc::now().timestamp_millis();
+                    let duration = (e.deadline as u64) - now as u64;
+                    self.expiry_tx
+                        .send(Expiry {
+                            key: e.key,
+                            millis: duration,
+                        })
+                        .await;
+                }
+            }
+        }
     }
 
     async fn replicate_command(&self, cmd_string: String) {

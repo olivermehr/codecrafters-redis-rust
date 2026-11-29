@@ -17,6 +17,7 @@ mod exec;
 mod get;
 mod incr;
 mod info;
+mod keys;
 mod llen;
 mod lpop;
 mod lpush;
@@ -59,7 +60,7 @@ type CommandFn = for<'a> fn(
 ) -> BoxFuture<'a, Result<CommandResponse, RespError>>;
 
 pub(crate) static COMMANDS: LazyLock<HashMap<&'static str, CommandFn>> = LazyLock::new(|| {
-    let commands: [(&'static str, CommandFn); 26] = [
+    let commands: [(&'static str, CommandFn); 27] = [
         ("ping", |server, _args| Box::pin(server.ping())),
         ("echo", |server, args| Box::pin(server.echo(args))),
         ("set", |server, args| Box::pin(server.set(args))),
@@ -86,6 +87,7 @@ pub(crate) static COMMANDS: LazyLock<HashMap<&'static str, CommandFn>> = LazyLoc
         ("wait", |server, args| Box::pin(server.wait(args))),
         ("command", |server, args| Box::pin(server.command(args))),
         ("config", |server, args| Box::pin(server.config(args))),
+        ("keys", |server, args| Box::pin(server.keys(args))),
     ];
     HashMap::from(commands)
 });
