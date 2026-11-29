@@ -296,12 +296,18 @@ impl RespServer {
         None
     }
 
-    async fn create_aof_directory(&mut self) {
+    async fn init_aof(&mut self) {
         let config = self.config.lock().unwrap();
         if config.get("appendonly").unwrap() == "yes" {
             let dir = config.get("dir").unwrap();
             let appenddirname = config.get("appenddirname").unwrap();
+            let appendfilename = config.get("appendfilename").unwrap();
             tokio::fs::create_dir_all(format!("{}/{}", dir, appenddirname)).await;
+            tokio::fs::File::create(format!(
+                "{}/{}/{}.1.incr.aof",
+                dir, appenddirname, appendfilename
+            ))
+            .await;
         }
     }
 
@@ -589,7 +595,7 @@ async fn main() {
     let mut server = RespServer::new(role);
     server.setup_config(cli);
     server.import_rdb_file_from_config().await;
-    server.create_aof_directory().await;
+    server.init_aof().await;
 
     if let ServerRole::Slave {
         master_host,
