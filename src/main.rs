@@ -252,6 +252,37 @@ impl RespServer {
         }
     }
 
+    fn setup_config(&mut self, cli_args: CommandLine) {
+        let map = HashMap::from([
+            ("dir", cli_args.dir.unwrap_or("./".to_string())),
+            ("dbfilename", cli_args.dbfilename.unwrap_or_default()),
+            (
+                "appendonly",
+                cli_args.appendonly.unwrap_or("no".to_string()),
+            ),
+            (
+                "appenddirname",
+                cli_args
+                    .appenddirname
+                    .unwrap_or("appendonlydir".to_string()),
+            ),
+            (
+                "appendfilename",
+                cli_args
+                    .appendfilename
+                    .unwrap_or("appendonly.aof".to_string()),
+            ),
+            (
+                "appendfsync",
+                cli_args.appendfsync.unwrap_or("everysec".to_string()),
+            ),
+        ]);
+        let mut config_lock = self.config.lock().unwrap();
+        for (k, v) in map.into_iter() {
+            config_lock.insert(k.to_string(), v);
+        }
+    }
+
     fn get_replica_state(&self) -> Option<ReplicaState> {
         if let ServerRole::Slave {
             master_host,
@@ -492,6 +523,14 @@ struct CommandLine {
     dir: Option<String>,
     #[arg(short, long)]
     dbfilename: Option<String>,
+    #[arg(short, long)]
+    appendonly: Option<String>,
+    #[arg(short, long)]
+    appenddirname: Option<String>,
+    #[arg(short, long)]
+    appendfilename: Option<String>,
+    #[arg(short, long)]
+    appendfsync: Option<String>,
 }
 
 #[tokio::main]
@@ -508,7 +547,7 @@ async fn main() {
     };
 
     // get server role
-    let role = if let Some(replica) = cli.replicaof {
+    let role = if let Some(replica) = &cli.replicaof {
         let (mut host, port) = replica
             .split_once(' ')
             .expect("incorrect replica info format");
@@ -536,16 +575,7 @@ async fn main() {
     };
 
     let mut server = RespServer::new(role);
-    if let Some(dir) = cli.dir {
-        server.config.lock().unwrap().insert("dir".to_string(), dir);
-    }
-    if let Some(dbfilename) = cli.dbfilename {
-        server
-            .config
-            .lock()
-            .unwrap()
-            .insert("dbfilename".to_string(), dbfilename);
-    }
+    server.setup_config(cli);
     server.import_rdb_file_from_config().await;
 
     if let ServerRole::Slave {
