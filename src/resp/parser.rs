@@ -113,12 +113,14 @@ impl<'a> RespParser<'a> {
             return (bytes_used, v);
         }
         self.current_byte = Some(self.bytes[self.pos]);
+        let last_pos = 0;
         while self.pos < self.len {
             let node = self.get_next_node(&mut replica_handshake_mode);
             match node {
                 Ok(n) => {
                     let command_string =
-                        String::from_utf8(self.bytes[..self.pos].to_vec()).unwrap_or_default();
+                        String::from_utf8(self.bytes[bytes_used..self.pos].to_vec())
+                            .unwrap_or_default();
                     v.push(CommandRequest {
                         node: n,
                         command_string,
