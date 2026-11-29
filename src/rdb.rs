@@ -132,10 +132,11 @@ impl<'a> RdbParser<'a> {
 
     fn get_auxiliary_data(&mut self) -> Result<(), RdbError> {
         let key_length = self.get_length()?;
-        let key = String::from_utf8(self.bytes[self.pos..key_length].to_vec()).unwrap();
+        let key = String::from_utf8(self.bytes[self.pos..self.pos + key_length].to_vec()).unwrap();
         self.advance(key_length);
         let value_length = self.get_length()?;
-        let value = String::from_utf8(self.bytes[self.pos..value_length].to_vec()).unwrap();
+        let value =
+            String::from_utf8(self.bytes[self.pos..self.pos + value_length].to_vec()).unwrap();
         self.advance(value_length);
         self.auxiliary_data.insert(key, value).unwrap();
         Ok(())
@@ -180,15 +181,15 @@ impl<'a> RdbParser<'a> {
                 self.advance(1);
                 Ok(length)
             } else if encoding_type == 1 {
-                let length =
-                    u16::from_le_bytes(convert_slice_to_fixed_array(&self.bytes[self.pos..2])?)
-                        as usize;
+                let length = u16::from_le_bytes(convert_slice_to_fixed_array(
+                    &self.bytes[self.pos..self.pos + 2],
+                )?) as usize;
                 self.advance(2);
                 Ok(length)
             } else if encoding_type == 2 {
-                let length =
-                    u32::from_le_bytes(convert_slice_to_fixed_array(&self.bytes[self.pos..4])?)
-                        as usize;
+                let length = u32::from_le_bytes(convert_slice_to_fixed_array(
+                    &self.bytes[self.pos..self.pos + 4],
+                )?) as usize;
                 self.advance(4);
                 Ok(length)
             } else {
