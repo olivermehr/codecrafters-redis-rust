@@ -607,7 +607,9 @@ impl RespServer {
 
         let mut cmd_fn_args: CommandFnArgs = command.into();
         let fn_name = get_bulk_string_arg(cmd_fn_args.args.next())?.to_lowercase();
-        if !SUBSCRIBE_MODE_CMD.contains(&fn_name.as_str()) {
+        if let ClientMode::Subscribe = *self.client_state.lock().unwrap()
+            && !SUBSCRIBE_MODE_CMD.contains(&fn_name.as_str())
+        {
             return Ok(CommandResponse::Single(format_error_string(&format!(
                 "Can't execute '{}': only (P|S)SUBSCRIBE / (P|S)UNSUBSCRIBE / PING / QUIT / RESET are allowed in this context ",
                 fn_name
