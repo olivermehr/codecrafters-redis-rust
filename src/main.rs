@@ -115,7 +115,7 @@ impl Display for ServerRole {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Subscriber {
     conn_no: usize,
     tx: Sender<Result<CommandResponse, RespError>>,
