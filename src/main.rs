@@ -124,9 +124,6 @@ impl PartialEq for Subscriber {
     fn eq(&self, other: &Self) -> bool {
         self.conn_no == other.conn_no
     }
-    fn ne(&self, other: &Self) -> bool {
-        self.conn_no != other.conn_no
-    }
 }
 impl Hash for Subscriber {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
@@ -134,6 +131,12 @@ impl Hash for Subscriber {
     }
 }
 impl Eq for Subscriber {}
+
+#[derive(Debug, Clone, Copy)]
+enum ClientMode {
+    Subscribe,
+    AllCommands,
+}
 
 // Server impl as the foundation of each connection
 #[derive(Debug)]
@@ -147,6 +150,7 @@ struct RespServer {
     storage: Arc<Mutex<HashMap<String, Storage>>>,
     config: Arc<Mutex<HashMap<String, String>>>,
     tcp_tx: Option<Sender<Result<CommandResponse, RespError>>>,
+    client_state: Arc<Mutex<ClientMode>>,
 }
 
 impl Clone for RespServer {
@@ -163,6 +167,7 @@ impl Clone for RespServer {
             config: self.config.clone(),
             channels: self.channels.clone(),
             tcp_tx: None,
+            client_state: Arc::new(Mutex::new(ClientMode::AllCommands)),
         }
     }
 }
@@ -247,6 +252,14 @@ pub enum CommandResponse {
 static EMPTY_ARRAY: &[String; 0] = &[];
 static NON_MULTI_COMMANDS: &[&str] = &["exec", "discard", "watch", "unwatch"];
 static SERVER_INDEX: atomic::AtomicU64 = AtomicU64::new(0);
+static SUBSCRIBE_MODE_CMD: &[&str] = &[
+    "subscribe",
+    "unsubscribe",
+    "psubscribe",
+    "punsubscribe",
+    "ping",
+    "quit",
+];
 
 impl RespServer {
     fn new(role: ServerRole) -> Self {
@@ -283,6 +296,7 @@ impl RespServer {
             config: Arc::new(Mutex::new(HashMap::new())),
             channels: Arc::new(Mutex::new(HashMap::new())),
             tcp_tx: None,
+            client_state: Arc::new(Mutex::new(ClientMode::AllCommands)),
         }
     }
 
@@ -593,6 +607,12 @@ impl RespServer {
 
         let mut cmd_fn_args: CommandFnArgs = command.into();
         let fn_name = get_bulk_string_arg(cmd_fn_args.args.next())?.to_lowercase();
+        if !SUBSCRIBE_MODE_CMD.contains(&fn_name.as_str()) {
+            return Ok(CommandResponse::Single(format_error_string(&format!(
+                "Can't execute '{}': only (P|S)SUBSCRIBE / (P|S)UNSUBSCRIBE / PING / QUIT / RESET are allowed in this context ",
+                fn_name
+            ))));
+        }
         let command_fn = commands::COMMANDS
             .get(fn_name.as_str())
             .expect("unsupported fn name");
@@ -615,6 +635,7 @@ impl RespServer {
             config: self.config.clone(),
             channels: self.channels.clone(),
             tcp_tx: self.tcp_tx.clone(),
+            client_state: self.client_state.clone(),
         }
     }
 

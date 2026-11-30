@@ -1,4 +1,4 @@
-use crate::{CommandResponse, Subscriber, commands::CommandFnArgs, format_bulk_string};
+use crate::{ClientMode, CommandResponse, Subscriber, commands::CommandFnArgs, format_bulk_string};
 use std::collections::HashSet;
 
 use crate::{
@@ -24,6 +24,10 @@ impl RespServer {
         let entry = channels.entry(c_name.clone()).or_default();
         if entry.insert(ss) {
             subbed_channels += 1;
+        }
+        let mut client_mode = self.client_state.lock().unwrap();
+        if let ClientMode::AllCommands = *client_mode {
+            *client_mode = ClientMode::Subscribe;
         }
         Ok(CommandResponse::Single(format_array(&[
             format_bulk_string("subscribe".to_string()),

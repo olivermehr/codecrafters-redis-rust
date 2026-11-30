@@ -63,6 +63,7 @@ impl RespServer {
                         block_vec.push(rx);
                         stream_keys_vec.push(stream_key.clone());
                     } else if index < v.len() && block.is_some() {
+                        
                         return Ok(CommandResponse::Single(format_array(&[
                             format_bulk_string(stream_key.clone()),
                             format_stream_entries(&v[index..]),
