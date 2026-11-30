@@ -375,7 +375,7 @@ impl RespServer {
             let config = self.config.lock().unwrap();
             appendfilename = config.get("appendfilename").cloned().unwrap();
         }
-        let manifest_path = format!("{}/{}", self.get_appenddir_path(), appendfilename);
+        let manifest_path = format!("{}/{}.manifest", self.get_appenddir_path(), appendfilename);
         tokio::fs::OpenOptions::new()
             .append(true)
             .open(manifest_path)
