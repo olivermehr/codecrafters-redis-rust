@@ -302,7 +302,7 @@ impl RespServer {
         let appenddirname = config.get("appenddirname").cloned().unwrap();
         let appendfilename = config.get("appendfilename").cloned().unwrap();
         drop(config);
-        let manifest_path = format!("{}/{}/{}.mainifest", dir, appenddirname, appendfilename);
+        let manifest_path = format!("{}/{}/{}.manifest", dir, appenddirname, appendfilename);
         if appendonly == "yes" {
             let mut file = tokio::fs::OpenOptions::new()
                 .append(true)
@@ -329,8 +329,12 @@ impl RespServer {
         drop(config);
         if appendonly == "yes" {
             let aof_name = format!("{}.1.incr.aof", appendfilename);
-            tokio::fs::create_dir_all(format!("{}/{}", dir, appenddirname)).await.unwrap();
-            tokio::fs::File::create(format!("{}/{}/{}", dir, appenddirname, aof_name)).await.unwrap();;
+            tokio::fs::create_dir_all(format!("{}/{}", dir, appenddirname))
+                .await
+                .unwrap();
+            tokio::fs::File::create(format!("{}/{}/{}", dir, appenddirname, aof_name))
+                .await
+                .unwrap();
             tokio::fs::File::create(format!(
                 "{}/{}/{}.manifest",
                 dir, appenddirname, appendfilename
