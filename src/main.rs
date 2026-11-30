@@ -342,7 +342,7 @@ impl RespServer {
     async fn get_active_incr_file(&self) -> Option<File> {
         let mut file = self.get_manifest_file().await;
         let mut str = String::new();
-        println!("{}",str);
+        println!("{}", str);
         file.read_to_string(&mut str).await.unwrap();
         let lines = str.lines().rev();
         for line in lines {
@@ -380,6 +380,7 @@ impl RespServer {
         let manifest_path = format!("{}/{}.manifest", self.get_appenddir_path(), appendfilename);
         tokio::fs::OpenOptions::new()
             .append(true)
+            .read(true)
             .open(manifest_path)
             .await
             .unwrap()
