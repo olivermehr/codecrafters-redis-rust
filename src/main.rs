@@ -331,11 +331,16 @@ impl RespServer {
             let aof_name = format!("{}.1.incr.aof", appendfilename);
             tokio::fs::create_dir_all(format!("{}/{}", dir, appenddirname)).await;
             tokio::fs::File::create(format!("{}/{}/{}", dir, appenddirname, aof_name)).await;
+            println!("{}",format!(
+                "{}/{}/{}.mainifest",
+                dir, appenddirname, appendfilename
+            ));
             tokio::fs::File::create(format!(
                 "{}/{}/{}.mainifest",
                 dir, appenddirname, appendfilename
             ))
             .await;
+
             self.push_to_manifest_file(&aof_name).await;
         }
     }
