@@ -41,6 +41,7 @@ impl RespServer {
                 connected_slaves,
                 replicas,
                 ack_notifier,
+                state,
             } = &self.role
         {
             let offset: usize = get_bulk_string_arg(args.next())?.parse().unwrap();

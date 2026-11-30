@@ -66,6 +66,12 @@ enum ReplicaState {
     Ready,
 }
 
+#[derive(Debug, Clone, Copy)]
+enum MasterState {
+    Init,
+    Ready,
+}
+
 #[derive(Debug, Clone)]
 enum ServerRole {
     Master {
@@ -74,6 +80,7 @@ enum ServerRole {
         connected_slaves: Arc<atomic::AtomicUsize>,
         replicas: Arc<Mutex<HashMap<usize, Replica>>>,
         ack_notifier: Arc<tokio::sync::Notify>,
+        state: Arc<Mutex<MasterState>>,
     },
     Slave {
         master_host: String,
@@ -92,6 +99,7 @@ impl Display for ServerRole {
                 connected_slaves,
                 replicas,
                 ack_notifier,
+                state,
             } => write!(
                 f,
                 "role:master\nmaster_replid:{replid}\nmaster_repl_offset:{}\n",
@@ -107,16 +115,38 @@ impl Display for ServerRole {
     }
 }
 
+#[derive(Debug)]
+struct Subscriber {
+    conn_no: usize,
+    tx: Sender<Result<CommandResponse, RespError>>,
+}
+impl PartialEq for Subscriber {
+    fn eq(&self, other: &Self) -> bool {
+        self.conn_no == other.conn_no
+    }
+    fn ne(&self, other: &Self) -> bool {
+        self.conn_no != other.conn_no
+    }
+}
+impl Hash for Subscriber {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.conn_no.hash(state);
+    }
+}
+impl Eq for Subscriber {}
+
 // Server impl as the foundation of each connection
 #[derive(Debug)]
 struct RespServer {
     role: ServerRole,
     connection_no: usize,
     command_queue: Arc<Mutex<HashMap<usize, Option<Vec<CommandRequest>>>>>,
+    channels: Arc<Mutex<HashMap<String, HashSet<Subscriber>>>>,
     watched_keys: Arc<Mutex<HashMap<usize, Vec<(String, bool)>>>>,
     expiry_tx: Sender<Expiry>,
     storage: Arc<Mutex<HashMap<String, Storage>>>,
     config: Arc<Mutex<HashMap<String, String>>>,
+    tcp_tx: Option<Sender<Result<CommandResponse, RespError>>>,
 }
 
 impl Clone for RespServer {
@@ -131,6 +161,8 @@ impl Clone for RespServer {
             expiry_tx: self.expiry_tx.clone(),
             storage: self.storage.clone(),
             config: self.config.clone(),
+            channels: self.channels.clone(),
+            tcp_tx: None,
         }
     }
 }
@@ -208,7 +240,6 @@ pub enum CommandResponse {
     Single(String),
     Bytes(Vec<u8>),
     Multi(Vec<CommandResponse>),
-    PromoteReplicaConn,
     ReplicaResponse(Box<CommandResponse>),
     NoResponse,
 }
@@ -250,6 +281,8 @@ impl RespServer {
             watched_keys: Arc::new(Mutex::new(HashMap::new())),
             connection_no: SERVER_INDEX.fetch_add(1, atomic::Ordering::Relaxed) as usize,
             config: Arc::new(Mutex::new(HashMap::new())),
+            channels: Arc::new(Mutex::new(HashMap::new())),
+            tcp_tx: None,
         }
     }
 
@@ -322,18 +355,30 @@ impl RespServer {
     }
 
     async fn append_to_aof(&self, data: &str) {
-        if self.is_append_only_mode() {
-            let mut file = self.get_active_incr_file().await.unwrap();
-            file.write_all(data.as_bytes()).await;
-            let append_mode = self
-                .config
-                .lock()
-                .unwrap()
-                .get("appendfsync")
-                .cloned()
-                .unwrap();
-            if append_mode == "always" {
-                file.flush().await.unwrap();
+        if self.is_append_only_mode()
+            && let ServerRole::Master {
+                replid,
+                master_offset,
+                connected_slaves,
+                replicas,
+                ack_notifier,
+                state,
+            } = &self.role
+        {
+            let master_state = matches!(*state.lock().unwrap(), MasterState::Ready);
+            if master_state {
+                let mut file = self.get_active_incr_file().await.unwrap();
+                file.write_all(data.as_bytes()).await;
+                let append_mode = self
+                    .config
+                    .lock()
+                    .unwrap()
+                    .get("appendfsync")
+                    .cloned()
+                    .unwrap();
+                if append_mode == "always" {
+                    file.flush().await.unwrap();
+                }
             }
         }
     }
@@ -421,6 +466,17 @@ impl RespServer {
                 self.update_manifest_aof_incr(&aof_name).await;
             }
         }
+        if let ServerRole::Master {
+            replid,
+            master_offset,
+            connected_slaves,
+            replicas,
+            ack_notifier,
+            state,
+        } = &mut self.role
+        {
+            *state.lock().unwrap() = MasterState::Ready;
+        }
     }
 
     async fn import_rdb_file_from_config(&mut self) {
@@ -464,6 +520,7 @@ impl RespServer {
             connected_slaves,
             replicas,
             ack_notifier,
+            state,
         } = &self.role
         {
             master_offset.fetch_add(cmd_string.len(), atomic::Ordering::Relaxed);
@@ -556,6 +613,8 @@ impl RespServer {
             expiry_tx: self.expiry_tx.clone(),
             storage: self.storage.clone(),
             config: self.config.clone(),
+            channels: self.channels.clone(),
+            tcp_tx: self.tcp_tx.clone(),
         }
     }
 
@@ -701,6 +760,7 @@ async fn main() {
             connected_slaves: Arc::new(atomic::AtomicUsize::new(0)),
             replicas: Arc::new(Mutex::new(HashMap::new())),
             ack_notifier: Arc::new(Notify::new()),
+            state: Arc::new(Mutex::new(MasterState::Init)),
         }
     };
 
@@ -807,36 +867,15 @@ async fn main() {
                     let (command_tx, mut command_rx) = mpsc::channel(100);
                     let (mut stream_read, mut stream_write) = stream.into_split();
                     let (tcp_channel_tx, mut tcp_channel_rx) = mpsc::channel(100);
+                    cloned_server.tcp_tx.replace(tcp_channel_tx.clone());
 
                     // task for sending command responses over tcp
                     tokio::spawn({
-                        let send_task_clone = cloned_server.clone_for_comm();
-                        let tcp_channel_tx_clone = tcp_channel_tx.clone();
                         async move {
                             while let Some(res) = tcp_channel_rx.recv().await {
                                 match res {
                                     Ok(response) => {
-                                        if send_command_responses(&mut stream_write, response).await
-                                            && let ServerRole::Master {
-                                                replid,
-                                                master_offset,
-                                                connected_slaves,
-                                                replicas,
-                                                ack_notifier,
-                                            } = &send_task_clone.role
-                                        {
-                                            replicas.lock().unwrap().insert(
-                                                send_task_clone.connection_no,
-                                                Replica {
-                                                    propagation_tx: tcp_channel_tx_clone.clone(),
-                                                    last_offset: Arc::new(
-                                                        atomic::AtomicUsize::new(0),
-                                                    ),
-
-                                                    ack_notifier: ack_notifier.clone(),
-                                                },
-                                            );
-                                        }
+                                        send_command_responses(&mut stream_write, response).await;
                                     }
                                     Err(e) => {
                                         let error = match e {
@@ -902,32 +941,24 @@ async fn main() {
     }
 }
 
-async fn send_command_responses(
-    stream_writer: &mut OwnedWriteHalf,
-    response: CommandResponse,
-) -> bool {
+async fn send_command_responses(stream_writer: &mut OwnedWriteHalf, response: CommandResponse) {
     //returns true when replica connection needs upgrading - kinda hacky until i figure out a better solution
     match response {
         CommandResponse::Single(s) => {
             stream_writer.write_all(s.as_bytes()).await.unwrap();
-            false
         }
         CommandResponse::Multi(v) => {
-            let mut ret = false;
             for res in v {
-                ret = Box::pin(send_command_responses(stream_writer, res)).await;
+                Box::pin(send_command_responses(stream_writer, res)).await;
             }
-            ret
         }
         CommandResponse::Bytes(b) => {
             stream_writer.write_all(&b).await.unwrap();
-            false
         }
-        CommandResponse::PromoteReplicaConn => true,
         CommandResponse::ReplicaResponse(r) => {
             Box::pin(send_command_responses(stream_writer, *r)).await
         }
-        CommandResponse::NoResponse => false,
+        CommandResponse::NoResponse => {}
     }
 }
 

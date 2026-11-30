@@ -28,6 +28,7 @@ impl RespServer {
             connected_slaves,
             replicas,
             ack_notifier,
+            state,
         } = &self.role
         {
             if connected_slaves.load(std::sync::atomic::Ordering::Relaxed) == 0 || num_replicas == 0

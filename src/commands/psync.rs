@@ -1,5 +1,8 @@
-use crate::{CommandResponse, commands::CommandFnArgs};
-use std::collections::HashSet;
+use crate::{CommandResponse, Replica, commands::CommandFnArgs};
+use std::{
+    collections::HashSet,
+    sync::{Arc, atomic},
+};
 
 use crate::{
     RespServer, ServerRole, Storage, StorageType, format_array, format_error_string,
@@ -22,6 +25,7 @@ impl RespServer {
             connected_slaves,
             replicas,
             ack_notifier,
+            state,
         } = &mut self.role
             && slave_replicaton_id == "?"
             && slave_offset == "-1"
@@ -41,6 +45,15 @@ impl RespServer {
             let mut rbd_message = format!("${}\r\n", rdb_file_bytes.len()).into_bytes();
             rbd_message.extend(rdb_file_bytes);
             connected_slaves.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            replicas.lock().unwrap().insert(
+                self.connection_no,
+                Replica {
+                    propagation_tx: self.tcp_tx.as_ref().cloned().unwrap(),
+                    last_offset: Arc::new(atomic::AtomicUsize::new(0)),
+
+                    ack_notifier: ack_notifier.clone(),
+                },
+            );
 
             return Ok(CommandResponse::Multi(vec![
                 CommandResponse::Single(format_simple_string(format!(
@@ -48,7 +61,6 @@ impl RespServer {
                     replid, 0
                 ))),
                 CommandResponse::Bytes(rbd_message),
-                CommandResponse::PromoteReplicaConn,
             ]));
         }
         Err(RespError::InvalidSyntax)
