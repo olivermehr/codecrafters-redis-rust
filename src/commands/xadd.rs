@@ -25,6 +25,7 @@ impl RespServer {
             let value = get_bulk_string_arg(args.next())?;
             kp_vec.push((key, value));
         }
+        self.append_to_aof(&cmd_string).await;
         self.replicate_command(cmd_string).await;
         let mut lock = self.storage.lock().unwrap();
         let stream = lock

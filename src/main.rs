@@ -332,7 +332,6 @@ impl RespServer {
                 .get("appendfsync")
                 .cloned()
                 .unwrap();
-            println!("do we get here");
             if append_mode == "always" {
                 file.flush().await.unwrap();
             }
@@ -342,16 +341,13 @@ impl RespServer {
     async fn get_active_incr_file(&self) -> Option<File> {
         let mut file = self.get_manifest_file().await;
         let mut str = String::new();
-        println!("{}", str);
         file.read_to_string(&mut str).await.unwrap();
         let lines = str.lines().rev();
         for line in lines {
             let mut split = line.split_ascii_whitespace().rev();
             if split.next().unwrap() == "i" {
                 let file = split.nth(3).unwrap();
-                println!("file pulled from manifest {}", file);
                 let path = format!("{}/{}", self.get_appenddir_path(), file);
-                println!("{}", path);
                 return Some(
                     tokio::fs::File::options()
                         .append(true)

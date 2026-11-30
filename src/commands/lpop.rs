@@ -18,6 +18,7 @@ impl RespServer {
         let pop_num: usize = get_bulk_string_arg_optional(args.next())
             .map(|p| p.parse().unwrap())
             .unwrap_or(1);
+        self.append_to_aof(&cmd_string).await;
         self.replicate_command(cmd_string).await;
         let mut map = self.storage.lock().unwrap();
         let storage = map.get_mut(&list_name);

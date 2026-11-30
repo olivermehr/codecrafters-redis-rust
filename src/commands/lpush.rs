@@ -13,6 +13,7 @@ impl RespServer {
         }: CommandFnArgs,
     ) -> Result<CommandResponse, RespError> {
         let key = get_bulk_string_arg(args.next())?;
+        self.append_to_aof(&cmd_string).await;
         self.replicate_command(cmd_string).await;
         let mut map = self.storage.lock().unwrap();
         let storage = map

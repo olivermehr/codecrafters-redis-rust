@@ -41,6 +41,7 @@ impl RespServer {
                     .push_back(tx);
                 if timeout == 0.0 {
                     let value = rx.await.unwrap();
+                    self.append_to_aof(&adjusted_cmd_str).await;
                     self.replicate_command(adjusted_cmd_str).await;
                     Ok(CommandResponse::Single(format_array(&[
                         format_bulk_string(list_name),

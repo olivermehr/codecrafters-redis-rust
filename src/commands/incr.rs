@@ -14,6 +14,7 @@ impl RespServer {
         }: CommandFnArgs,
     ) -> Result<CommandResponse, RespError> {
         let key_name = get_bulk_string_arg(args.next())?;
+        self.append_to_aof(&cmd_string).await;
         self.replicate_command(cmd_string).await;
         let mut lock = self.storage.lock().unwrap();
         match lock.get_mut(&key_name) {
