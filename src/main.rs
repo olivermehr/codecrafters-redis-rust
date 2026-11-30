@@ -314,19 +314,37 @@ impl RespServer {
     }
 
     async fn append_to_manifest(&self, data: &str) {
-        let mut file = self.get_manifest_file().await;
-        file.write_all(data.as_bytes()).await;
-        if self.config.lock().unwrap().get("appendfsync").unwrap() == "always" {
-            file.flush().await.unwrap();
+        let appendonly;
+        {
+            let config = self.config.lock().unwrap();
+            appendonly = config.get("appendonly").cloned().unwrap();
+        }
+
+        if appendonly == "yes" {
+            let mut file = self.get_manifest_file().await;
+            file.write_all(data.as_bytes()).await;
+            let append_mode = self
+                .config
+                .lock()
+                .unwrap()
+                .get("appendfsync")
+                .cloned()
+                .unwrap();
+            if append_mode == "always" {
+                file.flush().await.unwrap();
+            }
         }
     }
 
     async fn get_manifest_file(&self) -> File {
-        let config = self.config.lock().unwrap();
-        let dir = config.get("dir").cloned().unwrap();
-        let appenddirname = config.get("appenddirname").cloned().unwrap();
-        let appendfilename = config.get("appendfilename").cloned().unwrap();
-        let manifest_path = format!("{}/{}/{}.manifest", dir, appenddirname, appendfilename);
+        let manifest_path;
+        {
+            let config = self.config.lock().unwrap();
+            let dir = config.get("dir").cloned().unwrap();
+            let appenddirname = config.get("appenddirname").cloned().unwrap();
+            let appendfilename = config.get("appendfilename").cloned().unwrap();
+            manifest_path = format!("{}/{}/{}.manifest", dir, appenddirname, appendfilename);
+        }
         tokio::fs::OpenOptions::new()
             .append(true)
             .open(manifest_path)
@@ -403,6 +421,7 @@ impl RespServer {
             ack_notifier,
         } = &self.role
         {
+            self.append_to_manifest(&cmd_string).await;
             master_offset.fetch_add(cmd_string.len(), atomic::Ordering::Relaxed);
             let replica_txs: Vec<Sender<Result<CommandResponse, RespError>>> = replicas
                 .lock()

@@ -37,8 +37,8 @@ impl RespServer {
                     .unwrap();
             }
         }
-        self.replicate_command(cmd_string.clone()).await;
-        self.append_to_manifest(&cmd_string).await;
+        self.replicate_command(cmd_string).await;
+
         let mut lock = self.storage.lock().unwrap();
         match lock.get_mut(&key) {
             Some(val) => {
