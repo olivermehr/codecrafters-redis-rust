@@ -387,7 +387,7 @@ impl RespServer {
         let config = self.config.lock().unwrap();
         let appendfilename = config.get("appendfilename").cloned().unwrap();
         drop(config);
-        println!("do we get to init aof");
+
         if self.is_append_only_mode() {
             let aof_name = format!("{}.1.incr.aof", appendfilename);
             tokio::fs::create_dir_all(self.get_appenddir_path())
@@ -403,7 +403,7 @@ impl RespServer {
             ))
             .await
             .unwrap();
-
+            println!("do we get to init aof");
             self.update_manifest_aof_incr(&aof_name).await;
         }
     }
