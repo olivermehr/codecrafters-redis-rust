@@ -403,7 +403,7 @@ impl RespServer {
             ))
             .await
             .unwrap();
-            println!("do we get to init aof");
+
             self.update_manifest_aof_incr(&aof_name).await;
         }
     }
@@ -693,6 +693,7 @@ async fn main() {
     server.setup_config(cli);
     server.import_rdb_file_from_config().await;
     server.init_aof().await;
+    println!("do we get to end of startup");
 
     if let ServerRole::Slave {
         master_host,
