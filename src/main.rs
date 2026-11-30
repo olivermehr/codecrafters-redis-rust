@@ -317,6 +317,7 @@ impl RespServer {
     }
 
     async fn append_to_manifest(&self, line: &str) {
+        println!("appending to manifest {}",line);
         let mut manifest = self.get_manifest_file().await;
         manifest.write_all(line.as_bytes()).await.unwrap();
     }
