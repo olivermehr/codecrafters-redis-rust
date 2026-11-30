@@ -342,7 +342,8 @@ impl RespServer {
     async fn get_active_incr_file(&self) -> Option<File> {
         let mut file = self.get_manifest_file().await;
         let mut str = String::new();
-        file.read_to_string(&mut str).await;
+        println!("{}",str);
+        file.read_to_string(&mut str).await.unwrap();
         let lines = str.lines().rev();
         for line in lines {
             let mut split = line.split_ascii_whitespace().rev();
