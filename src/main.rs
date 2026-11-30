@@ -332,7 +332,7 @@ impl RespServer {
             tokio::fs::create_dir_all(format!("{}/{}", dir, appenddirname)).await.unwrap();
             tokio::fs::File::create(format!("{}/{}/{}", dir, appenddirname, aof_name)).await.unwrap();;
             tokio::fs::File::create(format!(
-                "{}/{}/{}.mainifest",
+                "{}/{}/{}.manifest",
                 dir, appenddirname, appendfilename
             ))
             .await
