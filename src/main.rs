@@ -323,7 +323,6 @@ impl RespServer {
 
     async fn append_to_aof(&self, data: &str) {
         if self.is_append_only_mode() {
-            println!("do we get here");
             let mut file = self.get_active_incr_file().await.unwrap();
             file.write_all(data.as_bytes()).await;
             let append_mode = self
@@ -350,6 +349,7 @@ impl RespServer {
             if split.next().unwrap() == "i" {
                 let file = split.nth(3).unwrap();
                 let path = format!("{}/{}", self.get_appenddir_path(), file);
+                println!("{}",path);
                 return Some(
                     tokio::fs::File::options()
                         .append(true)
