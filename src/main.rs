@@ -317,7 +317,6 @@ impl RespServer {
     }
 
     async fn append_to_manifest(&self, line: &str) {
-        println!("appending to manifest {}",line);
         let mut manifest = self.get_manifest_file().await;
         manifest.write_all(line.as_bytes()).await.unwrap();
     }
@@ -349,7 +348,7 @@ impl RespServer {
             let mut split = line.split_ascii_whitespace().rev();
             if split.next().unwrap() == "i" {
                 let file = split.nth(3).unwrap();
-                println!("file pulled from manifest {}",file);
+                println!("file pulled from manifest {}", file);
                 let path = format!("{}/{}", self.get_appenddir_path(), file);
                 println!("{}", path);
                 return Some(
