@@ -11,7 +11,7 @@ use std::{
     borrow::Cow,
     collections::{HashMap, HashSet, VecDeque, btree_map::Entry},
     fmt::Display,
-    fs::{File, read},
+    fs::read,
     hash::Hash,
     io::Read,
     mem,
@@ -26,6 +26,7 @@ use std::{
 
 use chrono::{DateTime, Utc};
 use tokio::{
+    fs::File,
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpSocket, tcp::OwnedWriteHalf},
     sync::{
@@ -295,29 +296,42 @@ impl RespServer {
         }
         None
     }
-    async fn push_to_manifest_file(&mut self, aof_file: &str) {
+
+    async fn update_manifest_aof_incr(&mut self, aof_file: &str) {
         let config = self.config.lock().unwrap();
         let appendonly = config.get("appendonly").cloned().unwrap();
-        let dir = config.get("dir").cloned().unwrap();
-        let appenddirname = config.get("appenddirname").cloned().unwrap();
-        let appendfilename = config.get("appendfilename").cloned().unwrap();
         drop(config);
-        let manifest_path = format!("{}/{}/{}.manifest", dir, appenddirname, appendfilename);
         if appendonly == "yes" {
-            let mut file = tokio::fs::OpenOptions::new()
-                .append(true)
-                .open(manifest_path)
-                .await
-                .unwrap();
             let mut split = aof_file.split('.').rev();
             split.next();
             let incr = split.next().unwrap() == "incr";
             let seq: usize = split.next().unwrap().parse().unwrap();
             if incr {
                 let line = format!("file {} seq {} type i", aof_file, seq);
-                file.write_all(&line.into_bytes()).await;
+                self.append_to_manifest(&line).await;
             }
         }
+    }
+
+    async fn append_to_manifest(&self, data: &str) {
+        let mut file = self.get_manifest_file().await;
+        file.write_all(data.as_bytes()).await;
+        if self.config.lock().unwrap().get("appendfsync").unwrap() == "always" {
+            file.flush().await.unwrap();
+        }
+    }
+
+    async fn get_manifest_file(&self) -> File {
+        let config = self.config.lock().unwrap();
+        let dir = config.get("dir").cloned().unwrap();
+        let appenddirname = config.get("appenddirname").cloned().unwrap();
+        let appendfilename = config.get("appendfilename").cloned().unwrap();
+        let manifest_path = format!("{}/{}/{}.manifest", dir, appenddirname, appendfilename);
+        tokio::fs::OpenOptions::new()
+            .append(true)
+            .open(manifest_path)
+            .await
+            .unwrap()
     }
 
     async fn init_aof(&mut self) {
@@ -342,7 +356,7 @@ impl RespServer {
             .await
             .unwrap();
 
-            self.push_to_manifest_file(&aof_name).await;
+            self.update_manifest_aof_incr(&aof_name).await;
         }
     }
 
@@ -357,10 +371,10 @@ impl RespServer {
         if let Some(dir) = dir
             && let Some(file_name) = file_name
         {
-            let file = File::open(format!("{}/{}", dir, file_name));
+            let file = File::open(format!("{}/{}", dir, file_name)).await;
             if let Ok(mut f) = file {
                 let mut buffer = Vec::new();
-                f.read_to_end(&mut buffer).unwrap();
+                f.read_to_end(&mut buffer).await.unwrap();
                 let mut rdb_parser = RdbParser::new(&buffer).unwrap();
                 rdb_parser.process_rdb().expect("Must be a valid rdb file");
                 self.storage = Arc::new(Mutex::new(

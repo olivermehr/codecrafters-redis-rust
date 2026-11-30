@@ -37,7 +37,8 @@ impl RespServer {
                     .unwrap();
             }
         }
-        self.replicate_command(cmd_string).await;
+        self.replicate_command(cmd_string.clone()).await;
+        self.append_to_manifest(&cmd_string).await;
         let mut lock = self.storage.lock().unwrap();
         match lock.get_mut(&key) {
             Some(val) => {
@@ -48,23 +49,6 @@ impl RespServer {
             }
         }
         drop(lock);
-
-        println!(
-            "storage state {:?} on {}",
-            self.storage.lock().unwrap(),
-            if let ServerRole::Master {
-                replid,
-                master_offset,
-                connected_slaves,
-                replicas,
-                ack_notifier,
-            } = &self.role
-            {
-                "master"
-            } else {
-                "slave"
-            }
-        );
         for all_watched_keys in self.watched_keys.lock().unwrap().values_mut() {
             for (wk, status) in all_watched_keys.iter_mut() {
                 if *wk == key {
