@@ -37,6 +37,7 @@ impl RespServer {
                     .unwrap();
             }
         }
+        self.append_to_manifest(&cmd_string).await;
         self.replicate_command(cmd_string).await;
 
         let mut lock = self.storage.lock().unwrap();

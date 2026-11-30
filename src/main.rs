@@ -421,7 +421,6 @@ impl RespServer {
             ack_notifier,
         } = &self.role
         {
-            self.append_to_manifest(&cmd_string).await;
             master_offset.fetch_add(cmd_string.len(), atomic::Ordering::Relaxed);
             let replica_txs: Vec<Sender<Result<CommandResponse, RespError>>> = replicas
                 .lock()
