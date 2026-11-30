@@ -349,7 +349,7 @@ impl RespServer {
             if split.next().unwrap() == "i" {
                 let file = split.nth(3).unwrap();
                 let path = format!("{}/{}", self.get_appenddir_path(), file);
-                println!("{}",path);
+                println!("{}", path);
                 return Some(
                     tokio::fs::File::options()
                         .append(true)
@@ -366,7 +366,9 @@ impl RespServer {
         let config = self.config.lock().unwrap();
         let dir = config.get("dir").cloned().unwrap();
         let appenddirname = config.get("appenddirname").cloned().unwrap();
-        format!("{dir}/{appenddirname}")
+        let path = format!("{dir}/{appenddirname}");
+        println!("path in get path fn: {}",path);
+        path
     }
 
     async fn get_manifest_file(&self) -> File {
