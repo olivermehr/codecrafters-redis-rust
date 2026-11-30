@@ -332,6 +332,7 @@ impl RespServer {
                 .get("appendfsync")
                 .cloned()
                 .unwrap();
+            println!("do we get here");
             if append_mode == "always" {
                 file.flush().await.unwrap();
             }
@@ -387,7 +388,7 @@ impl RespServer {
         drop(config);
         if self.is_append_only_mode() {
             let aof_name = format!("{}.1.incr.aof", appendfilename);
-            tokio::fs::create_dir_all(format!("{}", self.get_appenddir_path()))
+            tokio::fs::create_dir_all(self.get_appenddir_path())
                 .await
                 .unwrap();
             tokio::fs::File::create(format!("{}/{}", self.get_appenddir_path(), aof_name))
