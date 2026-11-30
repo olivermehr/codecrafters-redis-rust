@@ -295,19 +295,48 @@ impl RespServer {
         }
         None
     }
+    async fn push_to_manifest_file(&mut self, aof_file: &str) {
+        let config = self.config.lock().unwrap();
+        let appendonly = config.get("appendonly").cloned().unwrap();
+        let dir = config.get("dir").cloned().unwrap();
+        let appenddirname = config.get("appenddirname").cloned().unwrap();
+        let appendfilename = config.get("appendfilename").cloned().unwrap();
+        drop(config);
+        let manifest_path = format!("{}/{}/{}.mainifest", dir, appenddirname, appendfilename);
+        if appendonly == "yes" {
+            let mut file = tokio::fs::OpenOptions::new()
+                .append(true)
+                .open(manifest_path)
+                .await
+                .unwrap();
+            let mut split = aof_file.split('.').rev();
+            split.next();
+            let incr = split.next().unwrap() == "incr";
+            let seq: usize = split.next().unwrap().parse().unwrap();
+            if incr {
+                let line = format!("file {} seq {} type i", aof_file, seq);
+                file.write_all(&line.into_bytes()).await;
+            }
+        }
+    }
 
     async fn init_aof(&mut self) {
         let config = self.config.lock().unwrap();
-        if config.get("appendonly").unwrap() == "yes" {
-            let dir = config.get("dir").unwrap();
-            let appenddirname = config.get("appenddirname").unwrap();
-            let appendfilename = config.get("appendfilename").unwrap();
+        let appendonly = config.get("appendonly").cloned().unwrap();
+        let dir = config.get("dir").cloned().unwrap();
+        let appenddirname = config.get("appenddirname").cloned().unwrap();
+        let appendfilename = config.get("appendfilename").cloned().unwrap();
+        drop(config);
+        if appendonly == "yes" {
             tokio::fs::create_dir_all(format!("{}/{}", dir, appenddirname)).await;
+            let initial_file = format!("{}/{}/{}.1.incr.aof", dir, appenddirname, appendfilename);
+            tokio::fs::File::create(&initial_file).await;
             tokio::fs::File::create(format!(
-                "{}/{}/{}.1.incr.aof",
+                "{}/{}/{}.mainifest",
                 dir, appenddirname, appendfilename
             ))
             .await;
+            self.push_to_manifest_file(&initial_file).await
         }
     }
 
