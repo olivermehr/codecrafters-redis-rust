@@ -348,6 +348,7 @@ impl RespServer {
             let mut split = line.split_ascii_whitespace().rev();
             if split.next().unwrap() == "i" {
                 let file = split.nth(3).unwrap();
+                println!("file pulled from manifest {}",file);
                 let path = format!("{}/{}", self.get_appenddir_path(), file);
                 println!("{}", path);
                 return Some(
@@ -366,9 +367,7 @@ impl RespServer {
         let config = self.config.lock().unwrap();
         let dir = config.get("dir").cloned().unwrap();
         let appenddirname = config.get("appenddirname").cloned().unwrap();
-        let path = format!("{dir}/{appenddirname}");
-        println!("path in get path fn: {}",path);
-        path
+        format!("{dir}/{appenddirname}")
     }
 
     async fn get_manifest_file(&self) -> File {
