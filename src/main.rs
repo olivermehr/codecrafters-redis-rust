@@ -370,12 +370,12 @@ impl RespServer {
     }
 
     async fn get_manifest_file(&self) -> File {
-        let manifest_path;
+        let appendfilename;
         {
             let config = self.config.lock().unwrap();
-            let appendfilename = config.get("appendfilename").cloned().unwrap();
-            manifest_path = format!("{}/{}.manifest", self.get_appenddir_path(), appendfilename);
+            appendfilename = config.get("appendfilename").cloned().unwrap();
         }
+        let manifest_path = format!("{}/{}", self.get_appenddir_path(), appendfilename);
         tokio::fs::OpenOptions::new()
             .append(true)
             .open(manifest_path)
@@ -403,7 +403,6 @@ impl RespServer {
             ))
             .await
             .unwrap();
-            println!("do we get here");
             self.update_manifest_aof_incr(&aof_name).await;
         }
     }
@@ -693,7 +692,6 @@ async fn main() {
     server.setup_config(cli);
     server.import_rdb_file_from_config().await;
     server.init_aof().await;
-    
 
     if let ServerRole::Slave {
         master_host,
