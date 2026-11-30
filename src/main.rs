@@ -350,6 +350,7 @@ impl RespServer {
                 let path = format!("{}/{}", self.get_appenddir_path(), file);
                 return Some(
                     tokio::fs::File::options()
+                        .read(true)
                         .append(true)
                         .open(path)
                         .await
