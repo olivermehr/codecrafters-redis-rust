@@ -388,21 +388,37 @@ impl RespServer {
         drop(config);
 
         if self.is_append_only_mode() {
-            let aof_name = format!("{}.1.incr.aof", appendfilename);
-            tokio::fs::create_dir_all(self.get_appenddir_path())
-                .await
-                .unwrap();
-            tokio::fs::File::create(format!("{}/{}", self.get_appenddir_path(), aof_name))
-                .await
-                .unwrap();
-            tokio::fs::File::create(format!(
+            if let Ok(manifest) = tokio::fs::File::open(format!(
                 "{}/{}.manifest",
                 self.get_appenddir_path(),
                 appendfilename
             ))
             .await
-            .unwrap();
-            self.update_manifest_aof_incr(&aof_name).await;
+                && let Some(mut incr_file) = self.get_active_incr_file().await
+            {
+                let mut str = String::new();
+                incr_file.read_to_string(&mut str).await.unwrap();
+                let tree = RespParser::new(&str.into_bytes()).create_tree(false);
+                for node in tree.1 {
+                    self.visit(node).await.unwrap();
+                }
+            } else {
+                let aof_name = format!("{}.1.incr.aof", appendfilename);
+                tokio::fs::create_dir_all(self.get_appenddir_path())
+                    .await
+                    .unwrap();
+                tokio::fs::File::create(format!("{}/{}", self.get_appenddir_path(), aof_name))
+                    .await
+                    .unwrap();
+                tokio::fs::File::create(format!(
+                    "{}/{}.manifest",
+                    self.get_appenddir_path(),
+                    appendfilename
+                ))
+                .await
+                .unwrap();
+                self.update_manifest_aof_incr(&aof_name).await;
+            }
         }
     }
 
