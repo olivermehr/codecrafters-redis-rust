@@ -31,6 +31,7 @@ mod rpush;
 mod set;
 mod subscribe;
 mod r#type;
+mod unsubscribe;
 mod unwatch;
 mod wait;
 mod watch;
@@ -55,14 +56,13 @@ impl From<CommandRequest> for CommandFnArgs {
         panic!("Command request must be an array node")
     }
 }
-
 type CommandFn = for<'a> fn(
     &'a mut RespServer,
     CommandFnArgs,
 ) -> BoxFuture<'a, Result<CommandResponse, RespError>>;
 
 pub(crate) static COMMANDS: LazyLock<HashMap<&'static str, CommandFn>> = LazyLock::new(|| {
-    let commands: [(&'static str, CommandFn); 29] = [
+    let commands: [(&'static str, CommandFn); 30] = [
         ("ping", |server, _args| Box::pin(server.ping())),
         ("echo", |server, args| Box::pin(server.echo(args))),
         ("set", |server, args| Box::pin(server.set(args))),
@@ -92,6 +92,9 @@ pub(crate) static COMMANDS: LazyLock<HashMap<&'static str, CommandFn>> = LazyLoc
         ("keys", |server, args| Box::pin(server.keys(args))),
         ("subscribe", |server, args| Box::pin(server.subscribe(args))),
         ("publish", |server, args| Box::pin(server.publish(args))),
+        ("unsubscribe", |server, args| {
+            Box::pin(server.unsubscribe(args))
+        }),
     ];
     HashMap::from(commands)
 });
